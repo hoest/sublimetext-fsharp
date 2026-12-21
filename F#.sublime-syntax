@@ -40,6 +40,7 @@ contexts:
     - include: bracket_punctuation
     - include: operators
     - include: punctuation
+    - include: capitalized_identifiers
 
   shebang:
     - match: '^#!.*$'
@@ -429,10 +430,13 @@ contexts:
 
   bindings:
     # let! / use! / and! (computation expression bindings)
-    - match: '\b(let!|use!|and!)(?![''[:alnum:]_])'
-      scope: keyword.control.fsharp
-    # let [inline] [rec] [mutable] [private|internal|public] name
-    - match: '\b(let)(?![''[:alnum:]_])(?:\s+(inline)\b)?(?:\s+(rec)\b)?(?:\s+(mutable)\b)?(?:\s+(private|internal|public)\b)?(?:\s+(?:(\()|({{any_ident}})))?'
+    - match: '\b(let!|use!|and!)(?![''[:alnum:]_])(?:\s+(?:(\()|({{any_ident}})))?'
+      captures:
+        1: keyword.control.fsharp
+        2: punctuation.section.parens.begin.fsharp
+        3: entity.name.function.fsharp
+    # let / use [inline] [rec] [mutable] [private|internal|public] name
+    - match: '\b(let|use)(?![''[:alnum:]_])(?:\s+(inline)\b)?(?:\s+(rec)\b)?(?:\s+(mutable)\b)?(?:\s+(private|internal|public)\b)?(?:\s+(?:(\()|({{any_ident}})))?'
       captures:
         1: keyword.other.let.fsharp
         2: storage.modifier.fsharp
@@ -708,3 +712,9 @@ contexts:
       scope: punctuation.separator.fsharp
     - match: '\.'
       scope: punctuation.accessor.fsharp
+
+  capitalized_identifiers:
+    # Experimental: capitalized identifiers (typically union cases, modules, or types).
+    # Skip after '.' so instance properties/methods like `str.Length` stay plain.
+    - match: '(?<!\.)\b[A-Z][A-Za-z0-9_'']*\b'
+      scope: support.function.fsharp
