@@ -30,11 +30,12 @@ contexts:
     - include: modules
     - include: type_definitions
     - include: bindings
+    - include: type_positions
     - include: double_tick
     - include: constants
     - include: keywords
     - include: type_parameters
-    - include: support_types
+    - include: cexpr_builders
     - include: support_functions
     - include: bracket_punctuation
     - include: operators
@@ -363,7 +364,7 @@ contexts:
       captures:
         1: keyword.other.namespace.fsharp
         2: keyword.other.global.fsharp
-    - match: '\b(namespace|module)\b(?:\s+(rec))?(?:\s+(public|internal|private))?'
+    - match: '\b(namespace|module)\b(?:\s+(rec)\b)?(?:\s+(public|internal|private)\b)?'
       captures:
         1: keyword.other.fsharp
         2: storage.modifier.fsharp
@@ -383,7 +384,7 @@ contexts:
         - match: ''
           pop: true
     # open [type] Foo.Bar.Baz
-    - match: '\b(open)\b(?:\s+(type))?'
+    - match: '\b(open)\b(?:\s+(type)\b)?'
       captures:
         1: keyword.control.import.fsharp
         2: keyword.other.type.fsharp
@@ -412,7 +413,7 @@ contexts:
     - match: '\b(type)\b'
       scope: keyword.other.type.fsharp
       push:
-        - match: '(?==|\bwith\b|\bas\b|$|//|\(\*)'
+        - match: '(?==|\(|\bwith\b|\bas\b|$|//|\(\*)'
           pop: true
         - include: comments
         - include: attributes
@@ -431,7 +432,7 @@ contexts:
     - match: '\b(let!|use!|and!)(?![''[:alnum:]_])'
       scope: keyword.control.fsharp
     # let [inline] [rec] [mutable] [private|internal|public] name
-    - match: '\b(let)(?![''[:alnum:]_])(?:\s+(inline))?(?:\s+(rec))?(?:\s+(mutable))?(?:\s+(private|internal|public))?(?:\s+(?:(\()|({{any_ident}})))?'
+    - match: '\b(let)(?![''[:alnum:]_])(?:\s+(inline)\b)?(?:\s+(rec)\b)?(?:\s+(mutable)\b)?(?:\s+(private|internal|public)\b)?(?:\s+(?:(\()|({{any_ident}})))?'
       captures:
         1: keyword.other.let.fsharp
         2: storage.modifier.fsharp
@@ -441,7 +442,7 @@ contexts:
         6: punctuation.section.parens.begin.fsharp
         7: entity.name.function.fsharp
     # static member / override / default / member [val] [inline] [private|internal|public]
-    - match: '\b(static)\s+(member)\b(?:\s+(val|inline))?'
+    - match: '\b(static)\s+(member)\b(?:\s+(val|inline)\b)?'
       captures:
         1: storage.modifier.fsharp
         2: keyword.other.member.fsharp
@@ -454,6 +455,166 @@ contexts:
       captures:
         1: keyword.other.member.fsharp
         2: storage.modifier.fsharp
+
+  type_positions:
+    # Type test / upcast / downcast: :? MyType, :> MyType, :?> MyType
+    - match: '(:\?>|:>|:\?)'
+      scope: keyword.operator.fsharp
+      push: type_expression
+    # Keywords followed by a type that may take constructor args in (...): inherit, interface, new
+    - match: '\b(inherit|interface|new)\b(?!'')'
+      scope: keyword.other.fsharp
+      push: type_expression_no_parens
+    # DU / exception `of` followed by a type (may contain parenthesized tuples like `of (int * string)`)
+    - match: '\b(of)\b(?!'')'
+      scope: keyword.other.fsharp
+      push: type_expression
+    # Intrinsics taking a type argument: typeof<MyType>, typedefof<MyType>, sizeof<MyType>, unbox<MyType>, Unchecked.defaultof<MyType>
+    - match: '(?:(?<!\.)\b(typeof|typedefof|sizeof|unbox)|\b(defaultof))(<)'
+      captures:
+        1: support.function.fsharp
+        2: support.function.fsharp
+        3: keyword.operator.fsharp
+      push: type_generic_args
+    # Type annotation colon (not ::, :=, :>, :?, :?>)
+    - match: ':(?![:=>?])'
+      scope: punctuation.separator.type.fsharp
+      push: type_expression
+
+  # Type expression that allows parenthesized tuple/function types like `(DateTimeOffset * Cash) option`
+  type_expression:
+    - match: '\('
+      scope: punctuation.section.parens.begin.fsharp
+      push:
+        - match: '\)'
+          scope: punctuation.section.parens.end.fsharp
+          pop: true
+        - include: type_paren_inner
+    - include: type_expression_common
+
+  # Type expression that stops before '(' (for `new Foo(arg)` and `inherit Base(arg)`)
+  type_expression_no_parens:
+    - match: '(?=\()'
+      pop: true
+    - include: type_expression_common
+
+  type_expression_common:
+    - include: comments
+    - match: '\s+'
+    # Stop before anything that ends a type expression
+    - match: '(?=[=,;)}\]|]|//|\(\*|$)'
+      pop: true
+    - match: '(?=\b(?:with|when|as|then|else|elif|do|in|to|downto|and|or|let|use|val|type|module|namespace|open|member|override|default|static|abstract|public|private|internal|mutable|rec|inline|if|match|for|while|try|finally|yield|return|fun|function|begin|end)\b)'
+      pop: true
+    # Function arrow and tuple star continue the type expression
+    - match: '(->|\*)'
+      scope: keyword.operator.fsharp
+    # Generic arguments <T1, T2>
+    - match: '<'
+      scope: keyword.operator.fsharp
+      push: type_generic_args
+    # Array brackets [] or [,]
+    - match: '\[,*\]'
+      scope: punctuation.section.brackets.fsharp
+    # Dot accessor for qualified type names like System.Text.StringBuilder
+    - match: '\.'
+      scope: punctuation.accessor.fsharp
+    # Generic/SRTP type parameters: 'a, ^T
+    - include: type_parameters
+    # Wildcard _ in generic types like FSharpFunc<_,_,_>
+    - match: '(?<!\w)_(?!\w)'
+      scope: variable.language.wildcard.fsharp
+    # Type name (including type aliases like int, string, decimal, list, option)
+    - match: '{{any_ident}}'
+      scope: entity.name.type.fsharp
+    - match: ''
+      pop: true
+
+  type_paren_inner:
+    - include: comments
+    - match: '\s+'
+    - match: '\('
+      scope: punctuation.section.parens.begin.fsharp
+      push:
+        - match: '\)'
+          scope: punctuation.section.parens.end.fsharp
+          pop: true
+        - include: type_paren_inner
+    - match: '(\*|->)'
+      scope: keyword.operator.fsharp
+    - match: ','
+      scope: punctuation.separator.fsharp
+    - match: '\.'
+      scope: punctuation.accessor.fsharp
+    - match: '\[,*\]'
+      scope: punctuation.section.brackets.fsharp
+    - match: '<'
+      scope: keyword.operator.fsharp
+      push: type_generic_args
+    - include: keywords
+    - include: type_parameters
+    - match: '(?<!\w)_(?!\w)'
+      scope: variable.language.wildcard.fsharp
+    - match: '{{any_ident}}'
+      scope: entity.name.type.fsharp
+    - match: ''
+      pop: true
+
+  type_generic_args:
+    - include: comments
+    - match: '\s+'
+    - match: '>'
+      scope: keyword.operator.fsharp
+      pop: true
+    - match: ','
+      scope: punctuation.separator.fsharp
+    - match: '(\*|->)'
+      scope: keyword.operator.fsharp
+    - match: '\.'
+      scope: punctuation.accessor.fsharp
+    - match: '\[,*\]'
+      scope: punctuation.section.brackets.fsharp
+    - match: '<'
+      scope: keyword.operator.fsharp
+      push: type_generic_args
+    - match: '\('
+      scope: punctuation.section.parens.begin.fsharp
+      push:
+        - match: '\)'
+          scope: punctuation.section.parens.end.fsharp
+          pop: true
+        - include: type_generic_args_inner
+    - include: keywords
+    - include: type_parameters
+    - match: '(?<!\w)_(?!\w)'
+      scope: variable.language.wildcard.fsharp
+    - match: '{{any_ident}}'
+      scope: entity.name.type.fsharp
+    - match: ''
+      pop: true
+
+  type_generic_args_inner:
+    - include: comments
+    - match: '\s+'
+    - match: '(\*|->)'
+      scope: keyword.operator.fsharp
+    - match: ','
+      scope: punctuation.separator.fsharp
+    - match: '\.'
+      scope: punctuation.accessor.fsharp
+    - match: '\[,*\]'
+      scope: punctuation.section.brackets.fsharp
+    - match: '<'
+      scope: keyword.operator.fsharp
+      push: type_generic_args
+    - include: keywords
+    - include: type_parameters
+    - match: '(?<!\w)_(?!\w)'
+      scope: variable.language.wildcard.fsharp
+    - match: '{{any_ident}}'
+      scope: entity.name.type.fsharp
+    - match: ''
+      pop: true
 
   constants:
     # Unit literal ()
@@ -509,13 +670,10 @@ contexts:
       captures:
         1: punctuation.definition.typeparameter.fsharp
 
-  support_types:
+  cexpr_builders:
     # Common computation expression builders (when immediately followed by {)
     - match: '(?<!\.)\b(async|task|seq|query)\b(?=\s*\{)'
       scope: keyword.other.fsharp
-    # Built-in F# primitive and core types (not preceded by a dot)
-    - match: '(?<!\.)\b(bool|byte|sbyte|int|int8|int16|int32|int64|uint|uint8|uint16|uint32|uint64|nativeint|unativeint|float|float32|single|double|decimal|char|string|obj|unit|exn|bigint|voidptr|byref|inref|outref|list|array|seq|option|voption)\b(?!'')'
-      scope: support.type.fsharp
 
   support_functions:
     # Core F# intrinsic/formatting functions (not preceded by a dot)
