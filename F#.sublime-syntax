@@ -473,12 +473,10 @@ contexts:
     - match: '\b(of)\b(?!'')'
       scope: keyword.other.fsharp
       push: type_expression
-    # Intrinsics taking a type argument: typeof<MyType>, typedefof<MyType>, sizeof<MyType>, unbox<MyType>, Unchecked.defaultof<MyType>
-    - match: '(?:(?<!\.)\b(typeof|typedefof|sizeof|unbox)|\b(defaultof))(<)'
-      captures:
-        1: support.function.fsharp
-        2: support.function.fsharp
-        3: keyword.operator.fsharp
+    # Generic type arguments on any call: JsonSerializer.Deserialize<Quote>, foo<int * string>, typeof<MyType>
+    # Require an identifier char immediately before '<', reject operators (<=, <-, <<, <|), and require a closing '>' ahead.
+    - match: '(?<=[[:alnum:]_''`])(<)(?![<=|-])(?=[^;&|=]*>)'
+      scope: keyword.operator.fsharp
       push: type_generic_args
     # Type annotation colon (not ::, :=, :>, :?, :?>)
     - match: ':(?![:=>?])'
