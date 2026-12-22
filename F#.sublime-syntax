@@ -7,740 +7,712 @@ file_extensions:
   - fsi
   - fsx
 scope: source.fsharp
+
+variables:
+  ident_start: '[_[:alpha:]]'
+  ident_cont: '[_[:alpha:]0-9'']'
+  ident: '{{ident_start}}{{ident_cont}}*'
+  double_tick_ident: '``[^`\r\n]+``'
+  any_ident: '(?:{{double_tick_ident}}|{{ident}})'
+  # Escape sequences valid inside regular F# strings and char literals
+  escape_seq: '\\(?:[\\''"abfnrtv0]|x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8}|[0-9]{3})'
+  int_suffix: '(?:uy|us|ul|un|UL|y|s|l|L|u|n|I|Q|R|Z|G|N)'
+  float_suffix: '(?:[fFmM]|lf|LF)'
+
 contexts:
   main:
+    - include: shebang
     - include: compiler_directives
     - include: comments
-    - include: constants
+    - include: attributes
     - include: strings
     - include: chars
-    - include: double_tick
-    - include: definition
-    - include: abstract_definition
-    - include: attributes
     - include: modules
-    - include: anonymous_functions
-    - include: du_declaration
-    - include: record_declaration
-    - include: records
-    - include: strp_inlined
+    - include: type_definitions
+    - include: bindings
+    - include: type_positions
+    - include: double_tick
+    - include: constants
     - include: keywords
-    - include: cexprs
-    - include: text
-  abstract_definition:
-    - match: '\b(abstract)\s+(member)?(\s+\[\<.*\>\])?\s*([_[:alpha:]0-9,\._`\s]+)(:)'
+    - include: type_parameters
+    - include: cexpr_builders
+    - include: support_functions
+    - include: bracket_punctuation
+    - include: operators
+    - include: punctuation
+    - include: capitalized_identifiers
+
+  shebang:
+    - match: '^#!.*$'
+      scope: comment.line.number-sign.fsharp
       captures:
-        1: keyword.fsharp
-        2: keyword.fsharp
-        3: support.function.attribute.fsharp
-        5: keyword.fsharp
+        0: punctuation.definition.comment.fsharp
+
+  compiler_directives:
+    - match: '^\s*(#)(if|elif|elseif|else|endif)\b'
+      captures:
+        1: punctuation.definition.directive.fsharp
+        2: keyword.control.directive.conditional.fsharp
       push:
-        - meta_scope: abstract.definition.fsharp
-        - match: \s*(with)\b|=|$
-          captures:
-            1: keyword.fsharp
+        - meta_scope: meta.preprocessor.fsharp
+        - match: '$'
           pop: true
         - include: comments
-        - include: common_declaration
-        - match: '(\?{0,1})([[:alpha:]0-9''`^._ ]+)\s*(:)((?!with\b)\b([\w0-9''`^._ ]+)){0,1}'
-          captures:
-            1: keyword.symbol.fsharp
-            2: variable.parameter.fsharp
-            3: keyword.symbol.fsharp
-            4: entity.name.type.fsharp
-        - match: '(?!with|get|set\b)\b([\w0-9''`^._]+)'
-          captures:
-            1: entity.name.type.fsharp
-        - include: keywords
-  anonymous_functions:
-    - match: \b(fun)\b
+        - match: '\b(true|false)\b'
+          scope: constant.language.boolean.fsharp
+        - match: '(&&|\|\||!)'
+          scope: keyword.operator.logical.fsharp
+        - match: '[()]'
+          scope: punctuation.section.parens.fsharp
+        - match: '\b[A-Za-z_][A-Za-z0-9_]*\b'
+          scope: entity.name.constant.preprocessor.fsharp
+    - match: '^\s*(#)(r|load|I|nowarn|warnon|light|line|time|help|quit|indent)\b'
       captures:
-        1: keyword.fsharp
+        1: punctuation.definition.directive.fsharp
+        2: keyword.control.directive.fsharp
       push:
-        - meta_scope: function.anonymous
-        - match: (->)
-          captures:
-            1: keyword.symbol.arrow.fsharp
+        - meta_scope: meta.preprocessor.fsharp
+        - match: '$'
           pop: true
         - include: comments
-        - match: (\()
-          captures:
-            1: keyword.symbol.arrow.fsharp
-          push:
-            - match: \s*(?=(->))
-              captures:
-                1: keyword.symbol.arrow.fsharp
-              pop: true
-            - include: member_declaration
-        - include: variables
-  anonymous_record_declaration:
-    - match: '(\{\|)'
-      captures:
-        1: keyword.symbol.fsharp
-      push:
-        - match: '(\|\})'
-          captures:
-            1: keyword.symbol.fsharp
-          pop: true
-        - match: "[[:alpha:]0-9'`^_ ]+(:)"
-          captures:
-            1: keyword.symbol.fsharp
-        - match: "([[:alpha:]0-9'`^_ ]+)"
-          captures:
-            1: entity.name.type.fsharp
-        - include: anonymous_record_declaration
-        - include: keywords
-  attributes:
-    - match: '\[\<'
-      push:
-        - meta_scope: support.function.attribute.fsharp
-        - match: '\>\]|\]'
-          pop: true
-        - include: main
-  cexprs:
-    - match: '\b(async|seq|promise|task|maybe|asyncMaybe|controller|scope|application|pipeline)\s*\{'
-      scope: cexpr.fsharp
-      captures:
-        0: keyword.fsharp
-  chars:
-    - match: ('\\?.')
-      scope: char.fsharp
-      captures:
-        1: string.quoted.single.fsharp
+        - include: strings
+        - include: constants
+        - match: '\b(on|off)\b'
+          scope: constant.language.fsharp
+
   comments:
-    - match: (\(\*(?!\)))
+    # Doc comment: /// ... (but not ////)
+    - match: '(///)(?!/).*$'
+      scope: comment.line.documentation.fsharp
       captures:
-        1: comment.block.fsharp
+        1: punctuation.definition.comment.fsharp
+    # Line comment: // ...
+    - match: '(//).*$'
+      scope: comment.line.double-slash.fsharp
+      captures:
+        1: punctuation.definition.comment.fsharp
+    # Do not treat the (*) multiplication operator as a block comment
+    - match: '(\(\*\))'
+      captures:
+        1: keyword.operator.arithmetic.fsharp
+    # Nested block comments: (* ... *)
+    - match: '\(\*'
+      scope: punctuation.definition.comment.begin.fsharp
       push:
         - meta_scope: comment.block.fsharp
-        - match: (\*\))
-          captures:
-            1: comment.block.fsharp
+        - match: '\*\)'
+          scope: punctuation.definition.comment.end.fsharp
           pop: true
-        - match: //
-          scope: fast-capture.comment.line.double-slash.fsharp
-        - include: comments
-    - match: (\*\))
-      scope: comment.block.markdown.fsharp.end
-      captures:
-        1: comment.block.fsharp
-    - match: //.*$
-      scope: comment.line.double-slash.fsharp
-  common_binding_definition:
-    - include: comments
-    - include: attributes
-    - match: (:)\s*(\()\s*(static member|member)
-      captures:
-        1: keyword.symbol.fsharp
-        2: keyword.symbol.fsharp
-        3: keyword.fsharp
+        - include: block_comment_inner
+
+  block_comment_inner:
+    - match: '\(\*'
+      scope: punctuation.definition.comment.begin.fsharp
       push:
-        - match: (\))\s*((?=,)|(?=\=))
-          captures:
-            1: keyword.symbol.fsharp
+        - meta_scope: comment.block.fsharp
+        - match: '\*\)'
+          scope: punctuation.definition.comment.end.fsharp
           pop: true
-        - match: '(\^[[:alpha:]0-9''._]+)'
-          captures:
-            1: entity.name.type.fsharp
-        - include: variables
-        - include: keywords
-    - match: (:)\s*(\()
-      captures:
-        1: keyword.symbol.fsharp
-        2: keyword.symbol.fsharp
+        - include: block_comment_inner
+
+  attributes:
+    - match: '\[<'
+      scope: punctuation.definition.annotation.begin.fsharp
       push:
-        - match: '(\)\s*(([?[:alpha:]0-9''`^._ ]*)))'
-          captures:
-            1: keyword.symbol.fsharp
-            2: entity.name.type.fsharp
-          pop: true
-        - include: tuple_signature
-    - match: '(:)\s*(\^[[:alpha:]0-9''._]+)\s*(when)'
-      captures:
-        1: keyword.symbol.fsharp
-        2: entity.name.type.fsharp
-        3: keyword.fsharp
-      push:
-        - match: (?=:)
-          captures:
-            1: keyword.symbol.fsharp
-          pop: true
-        - match: \b(and|when|or)\b
-          scope: keyword.fsharp
-        - match: "([[:alpha:]0-9'^._]+)"
-          comment: Because we first capture the keywords, we can capture what looks like a word and assume it's an entity definition
-          captures:
-            1: entity.name.type.fsharp
-        - match: (\(|\))
-          scope: keyword.symbol.fsharp
-    - match: '(:)\s*([?[:alpha:]0-9''`^._ ]+)'
-      captures:
-        1: keyword.symbol.fsharp
-        2: entity.name.type.fsharp
-    - match: '(->)\s*(\()?\s*([?[:alpha:]0-9''`^._ ]+)*'
-      captures:
-        1: keyword.symbol.fsharp
-        2: keyword.symbol.fsharp
-        3: entity.name.type.fsharp
-    - match: (\*)\s*(\()
-      captures:
-        1: keyword.symbol.fsharp
-        2: keyword.symbol.fsharp
-      push:
-        - match: '(\)\s*(([?[:alpha:]0-9''`^._ ]+))+)'
-          captures:
-            1: keyword.symbol.fsharp
-            2: entity.name.type.fsharp
-          pop: true
-        - include: tuple_signature
-    - match: '(\*)(\s*([?[:alpha:]0-9''`^._ ]+))*'
-      captures:
-        1: keyword.symbol.fsharp
-        2: entity.name.type.fsharp
-      push:
-        - match: (?==)|(?=\))
-          captures:
-            1: keyword.symbol.fsharp
-          pop: true
-        - include: tuple_signature
-    - match: '(<+(?![[:space:]]*\)))'
-      captures:
-        1: keyword.symbol.fsharp
-      push:
-        - match: ((?<!:)>|\))
-          captures:
-            1: keyword.symbol.fsharp
-          pop: true
-        - include: generic_declaration
-    - include: anonymous_record_declaration
-    - match: "({)"
-      captures:
-        1: keyword.symbol.fsharp
-      push:
-        - match: "(})"
-          captures:
-            1: keyword.symbol.fsharp
-          pop: true
-        - include: record_signature
-    - include: definition
-    - include: variables
-    - include: keywords
-  common_declaration:
-    - match: '\s*(->)\s*([[:alpha:]0-9''`^._ ]+)(<)'
-      captures:
-        1: keyword.symbol.fsharp
-        2: entity.name.type.fsharp
-        3: keyword.symbol.fsharp
-      push:
-        - match: (>)
-          captures:
-            1: keyword.symbol.fsharp
-          pop: true
-        - match: "([[:alpha:]0-9'`^._ ]+)"
-          captures:
-            1: entity.name.type.fsharp
-        - include: keywords
-    - match: '\s*(->)\s*(?!with|get|set\b)\b([\w0-9''`^._]+)'
-      captures:
-        1: keyword.symbol.fsharp
-        2: entity.name.type.fsharp
-    - include: anonymous_record_declaration
-    - match: '(\?{0,1})([[:alpha:]0-9''`^._ ]+)\s*(:)(\s*([?[:alpha:]0-9''`^._ ]+)(<))'
-      captures:
-        1: keyword.symbol.fsharp
-        2: variable.parameter.fsharp
-        3: keyword.symbol.fsharp
-        4: keyword.symbol.fsharp
-        5: entity.name.type.fsharp
-      push:
-        - match: (>)
-          captures:
-            1: keyword.symbol.fsharp
-          pop: true
-        - match: "([[:alpha:]0-9'`^._ ]+)"
-          captures:
-            1: entity.name.type.fsharp
-        - include: keywords
-  compiler_directives:
-    - match: \s?(#if|#elif|#elseif|#else|#endif|#light|#nowarn)
-      scope: keyword.control.directive.fsharp
-      captures:
-  constants:
-    - match: \(\)
-      scope: constant.language.unit.fsharp
-    - match: '\b-?[0-9][0-9_]*((\.([0-9][0-9_]*([eE][+-]??[0-9][0-9_]*)?)?)|([eE][+-]??[0-9][0-9_]*))'
-      scope: constant.numeric.float.fsharp
-    - match: '\b(-?((0(x|X)[0-9a-fA-F][0-9a-fA-F_]*)|(0(o|O)[0-7][0-7_]*)|(0(b|B)[01][01_]*)|([0-9][0-9_]*)))'
-      scope: constant.numeric.integer.nativeint.fsharp
-    - match: \b(true|false|null|unit|void)\b
-      scope: constant.other.fsharp
-  definition:
-    - match: '\b(let mutable|static let mutable|static let|let inline|let|member val|static member inline|static member|default|member|override|let!)(\s+rec|mutable)?(\s+\[\<.*\>\])?\s*(private|internal|public)?\s+(\[[^-=]*\]|[_[:alpha:]]([_[:alpha:]0-9\._]+)*|``[_[:alpha:]]([_[:alpha:]0-9\._`\s]+|(?<=,)\s)*)?'
-      captures:
-        1: keyword.fsharp
-        2: keyword.fsharp
-        3: support.function.attribute.fsharp
-        4: storage.modifier.fsharp
-        5: variable.fsharp
-      push:
-        - meta_scope: binding.fsharp
-        - match: \s*(with\b|=|\n+=|(?<=\=))
-          captures:
-            1: keyword.fsharp
-          pop: true
-        - include: common_binding_definition
-    - match: '(?<=with|and)\s*\b((get|set)\s*(?=\())(\[[^-=]*\]|[_[:alpha:]]([_[:alpha:]0-9\._]+)*|``[_[:alpha:]]([_[:alpha:]0-9\._`\s]+|(?<=,)\s)*)?'
-      captures:
-        4: variable.fsharp
-      push:
-        - meta_scope: binding.fsharp
-        - match: \s*(=|\n+=|(?<=\=))
-          captures:
-            1: keyword.fsharp
-          pop: true
-        - include: common_binding_definition
-    - match: '\b(static val mutable|val mutable|val)(\s+rec|mutable)?(\s+\[\<.*\>\])?\s*(private|internal|public)?\s+(\[[^-=]*\]|[_[:alpha:]]([_[:alpha:]0-9,\._]+)*|``[_[:alpha:]]([_[:alpha:]0-9,\._`\s]+|(?<=,)\s)*)?'
-      captures:
-        1: keyword.fsharp
-        2: keyword.fsharp
-        3: support.function.attribute.fsharp
-        4: storage.modifier.fsharp
-        5: variable.fsharp
-      push:
-        - meta_scope: binding.fsharp
-        - match: \n$
-          pop: true
-        - include: common_binding_definition
-    - match: \b(new)\b\s+(\()
-      captures:
-        1: keyword.fsharp
-        2: keyword.fsharp
-      push:
-        - meta_scope: binding.fsharp
-        - match: (\))
-          captures:
-            1: keyword.fsharp
-          pop: true
-        - include: common_binding_definition
-  double_tick:
-    - match: "(``)([^`]*)(``)"
-      scope: variable.other.binding.fsharp
-      captures:
-        1: string.quoted.single.fsharp
-        2: variable.other.binding.fsharp
-        3: string.quoted.single.fsharp
-  du_declaration:
-    - match: \b(of)\b
-      captures:
-        1: keyword.fsharp
-      push:
-        - meta_scope: du_declaration.fsharp
-        - match: $|(\|)
-          captures:
-            1: keyword.symbol.fsharp
+        - meta_scope: meta.attribute.fsharp
+        - match: '>\]'
+          scope: punctuation.definition.annotation.end.fsharp
           pop: true
         - include: comments
-        - match: '([[:alpha:]0-9''`<>^._]+|``[[:alpha:]0-9'' <>^._]+``)\s*(:)\s*([[:alpha:]0-9''`<>^._]+|``[[:alpha:]0-9'' <>^._]+``)'
-          captures:
-            1: variable.parameter.fsharp
-            2: keyword.symbol.fsharp
-            3: entity.name.type.fsharp
-        - match: "(``([[:alpha:]0-9'^._ ]+)``|[[:alpha:]0-9'`^._]+)"
-          captures:
-            1: entity.name.type.fsharp
-        - include: anonymous_record_declaration
-        - include: keywords
-  generic_declaration:
-    - match: (:)\s*(\()\s*(static member|member)
-      captures:
-        1: keyword.symbol.fsharp
-        2: keyword.symbol.fsharp
-        3: keyword.fsharp
-      push:
-        - match: (\))
-          captures:
-            1: keyword.symbol.fsharp
-          pop: true
-        - match: (\()
-          captures:
-            1: keyword.symbol.fsharp
-          push:
-            - match: (\))
-              captures:
-                1: keyword.symbol.fsharp
-              pop: true
-            - include: member_declaration
-        - match: '((''|\^)[[:alpha:]0-9''._]+)'
-          captures:
-            1: entity.name.type.fsharp
-        - include: variables
-        - include: keywords
-    - match: \b(private|to|public|internal|function|yield!|yield|class|exception|match|delegate|of|new|in|as|if|then|else|elif|for|begin|end|inherit|do|let\!|return\!|return|interface|with|abstract|enum|member|try|finally|and|when|or|use|use\!|struct|while|mutable|assert|base|done|downcast|downto|extern|fixed|global|lazy|upcast|not)(?!')\b
-      scope: keyword.fsharp
-    - match: ":"
-      scope: keyword.fsharp
-    - include: constants
-    - match: '((''|\^)[[:alpha:]0-9''._]+)'
-      captures:
-        1: entity.name.type.fsharp
-    - match: (<)
-      captures:
-        1: keyword.symbol.fsharp
-      push:
-        - match: (>)
-          captures:
-            1: keyword.symbol.fsharp
-          pop: true
-        - match: '((''|\^)[[:alpha:]0-9''._]+)'
-          captures:
-            1: entity.name.type.fsharp
-        - include: tuple_signature
-        - include: generic_declaration
-    - match: (\()
-      captures:
-        1: keyword.symbol.fsharp
-      push:
-        - match: (\))
-          captures:
-            1: keyword.symbol.fsharp
-          pop: true
-        - match: "(([?[:alpha:]0-9'`^._ ]+))+"
-          captures:
-            1: entity.name.type.fsharp
-        - include: tuple_signature
-    - match: '(?!when|and|or\b)\b([\w0-9''`^._]+)'
-      captures:
-        1: entity.name.type.fsharp
-    - match: (\|)
-      captures:
-        1: keyword.symbol.fsharp
-    - include: keywords
-  keywords:
-    - match: \b(private|public|internal)\b
-      scope: storage.modifier
-    - match: \b(private|to|public|internal|function|class|exception|delegate|of|as|begin|end|inherit|let!|interface|abstract|enum|member|and|when|or|use|use\!|struct|mutable|assert|base|done|downcast|downto|extern|fixed|global|lazy|upcast|not)(?!')\b
-      scope: keyword.fsharp
-    - match: \b(match|yield|yield!|with|if|then|else|elif|for|in|return!|return|try|finally|while|do)(?!')\b
-      scope: keyword.control
-    - match: \b(new)\b
-      scope: keyword.symbol.new
-    - match: '(&&&|\|\|\||\^\^\^|~~~|<<<|>>>|\|>|\->|\<\-|:>|:\?>|:|\[|\]|\;|<>|=|@|\|\||&&|{|}|\||_|\.\.|\,|\+|\-|\*|\/|\^|\!|\>|\>\=|\>\>|\<|\<\=|\(|\)|\<\<)'
-      scope: keyword.symbol.fsharp
-  member_declaration:
-    - include: comments
-    - include: common_declaration
-    - match: (:)\s*(\()\s*(static member|member)
-      captures:
-        1: keyword.symbol.fsharp
-        2: keyword.symbol.fsharp
-        3: keyword.fsharp
-      push:
-        - match: (\))\s*((?=,)|(?=\=))
-          captures:
-            1: keyword.symbol.fsharp
-          pop: true
-        - match: (\()
-          captures:
-            1: keyword.symbol.fsharp
-          push:
-            - match: (\))
-              captures:
-                1: keyword.symbol.fsharp
-              pop: true
-            - include: member_declaration
-        - match: '(\^[[:alpha:]0-9''._]+)'
-          captures:
-            1: entity.name.type.fsharp
-        - include: variables
-        - include: keywords
-    - match: '(\^[[:alpha:]0-9''._]+)'
-      captures:
-        1: entity.name.type.fsharp
-    - match: \b(and|when|or)\b
-      scope: keyword.fsharp
-    - match: (\(|\))
-      scope: keyword.symbol.fsharp
-    - match: '(\?{0,1})([[:alpha:]0-9''`^._]+|``[[:alpha:]0-9''`^:,._ ]+``)\s*(:{0,1})(\s*([?[:alpha:]0-9''`<>._ ]+)){0,1}'
-      captures:
-        1: keyword.symbol.fsharp
-        2: variable.parameter.fsharp
-        3: keyword.symbol.fsharp
-        4: entity.name.type.fsharp
-    - include: keywords
-  modules:
-    - match: '\b(namespace global)|\b(namespace|module)\s*(public|internal|private|rec)?\s+([[:alpha:]][[:alpha:]0-9''_. ]*)'
-      captures:
-        1: keyword.fsharp
-        2: keyword.fsharp
-        3: storage.modifier.fsharp
-        4: entity.name.section.fsharp
-      push:
-        - meta_scope: entity.name.section.fsharp
-        - match: (\s?=|\s|$)
-          captures:
-            1: keyword.symbol.fsharp
-          pop: true
-        - match: '(\.)([A-Z][[:alpha:]0-9''_]*)'
-          scope: entity.name.section.fsharp
-          captures:
-            1: punctuation.separator.namespace-reference.fsharp
-            2: entity.name.section.fsharp
-    - match: '\b(open)\s+([[:alpha:]][[:alpha:]0-9''_]*)(?=(\.[A-Z][[:alpha:]0-9_]*)*)'
-      captures:
-        1: keyword.fsharp
-        2: entity.name.section.fsharp
-      push:
-        - meta_scope: namespace.open.fsharp
-        - match: (\s|$)
-          pop: true
-        - match: '(\.)([[:alpha:]][[:alpha:]0-9''_]*)'
-          scope: entity.name.section.fsharp
-          captures:
-            1: punctuation.separator.namespace-reference.fsharp
-            2: entity.name.section.fsharp
-        - include: comments
-    - match: '^\s*(module)\s+([A-Z][[:alpha:]0-9''_]*)\s*(=)\s*([A-Z][[:alpha:]0-9''_]*)'
-      captures:
-        1: keyword.fsharp
-        2: entity.name.type.namespace.fsharp
-        3: punctuation.separator.namespace-definition.fsharp
-        4: entity.name.section.fsharp
-      push:
-        - meta_scope: namespace.alias.fsharp
-        - match: (\s|$)
-          pop: true
-        - match: '(\.)([A-Z][[:alpha:]0-9''_]*)'
-          scope: entity.name.section.fsharp
-          captures:
-            1: punctuation.separator.namespace-reference.fsharp
-            2: entity.name.section.fsharp
-  record_declaration:
-    - match: '(\{)'
-      captures:
-        1: keyword.symbol.fsharp
-      push:
-        - match: '(?<=\})'
-          pop: true
-        - include: comments
-        - match: '(((mutable)\s[[:alpha:]]+)|[[:alpha:]0-9''`<>^._]*)\s*((?<!:):(?!:))\s*'
-          captures:
-            3: keyword.fsharp
-            4: keyword.symbol.fsharp
-          push:
-            - match: '$|(;|\})'
-              captures:
-                1: keyword.symbol.fsharp
-              pop: true
-            - include: comments
-            - match: "([[:alpha:]0-9'`^_ ]+)"
-              captures:
-                1: entity.name.type.fsharp
-            - include: keywords
-        - include: compiler_directives
-        - include: constants
         - include: strings
         - include: chars
-        - include: double_tick
-        - include: definition
-        - include: attributes
-        - include: anonymous_functions
+        - include: constants
+        # Attribute targets like [<assembly: ...>] or [<return: ...>]
+        - match: '\b(assembly|module|type|method|field|property|param|event|return)(:)'
+          captures:
+            1: storage.modifier.target.fsharp
+            2: punctuation.separator.fsharp
+        # Nested array literals inside attribute args, e.g. [<Foo([|1; 2|])>]
+        - match: '\[\|'
+          scope: punctuation.section.brackets.begin.fsharp
+          push:
+            - match: '\|\]'
+              scope: punctuation.section.brackets.end.fsharp
+              pop: true
+            - include: attribute_inner
+        - match: '\['
+          scope: punctuation.section.brackets.begin.fsharp
+          push:
+            - match: '\]'
+              scope: punctuation.section.brackets.end.fsharp
+              pop: true
+            - include: attribute_inner
+        - match: '\('
+          scope: punctuation.section.parens.begin.fsharp
+          push:
+            - match: '\)'
+              scope: punctuation.section.parens.end.fsharp
+              pop: true
+            - include: attribute_inner
+        - match: '\b{{ident}}\b'
+          scope: entity.other.attribute-name.fsharp
+        - match: '\.'
+          scope: punctuation.accessor.fsharp
+        - match: '[;,]'
+          scope: punctuation.separator.fsharp
         - include: keywords
-        - include: cexprs
-        - include: text
-  record_signature:
-    - match: "[[:alpha:]0-9'`^_ ]+(=)([[:alpha:]0-9'`^_ ]+)"
-      captures:
-        1: keyword.symbol.fsharp
-        2: variable.parameter.fsharp
-    - match: "({)"
-      captures:
-        1: keyword.symbol.fsharp
-      push:
-        - match: "(})"
-          captures:
-            1: keyword.symbol.fsharp
-          pop: true
-        - match: "[[:alpha:]0-9'`^_ ]+(=)([[:alpha:]0-9'`^_ ]+)"
-          captures:
-            1: keyword.symbol.fsharp
-            2: variable.parameter.fsharp
-        - include: record_signature
+        - include: operators
+
+  attribute_inner:
+    - include: comments
+    - include: strings
+    - include: chars
+    - include: constants
     - include: keywords
-  records:
-    - match: '\b(type)[\s]+(private|internal|public)?\s*'
+    - include: bracket_punctuation
+    - include: operators
+    - include: punctuation
+
+  string_formatter:
+    # Escaped percent %%
+    - match: '%%'
+      scope: constant.character.escape.fsharp
+    # F# printf format specifiers (e.g., %s, %d, %0.2f, %+A, %-10s, %O, %a, %t)
+    - match: '%[-+0#]*(?:\d+|\*)?(?:\.(?:\d+|\*))?(?:\+A|0A|[bcdisufFeEgGMoOxXAOat])'
+      scope: constant.other.placeholder.fsharp
+
+  strings:
+    # Multi-dollar interpolated triple-quoted strings (F# 8+): $$"""...{{expr}}..."""
+    - match: '(\${2,})(""")'
       captures:
-        1: keyword.fsharp
-        2: storage.modifier.fsharp
+        1: punctuation.definition.string.begin.fsharp
+        2: punctuation.definition.string.begin.fsharp
       push:
-        - meta_scope: record.fsharp
-        - match: '\s*((with)|((as)\s+([[:alpha:]0-9'']+))|(=)|[\n=]|(\(\)))'
+        - meta_scope: string.quoted.triple.interpolated.fsharp
+        - match: '"""'
+          scope: punctuation.definition.string.end.fsharp
+          pop: true
+        - include: interpolation_double_brace
+        - include: string_formatter
+
+    # Interpolated triple-quoted strings: $"""...{expr}..."""
+    - match: '(\$)(""")'
+      captures:
+        1: punctuation.definition.string.begin.fsharp
+        2: punctuation.definition.string.begin.fsharp
+      push:
+        - meta_scope: string.quoted.triple.interpolated.fsharp
+        - match: '"""'
+          scope: punctuation.definition.string.end.fsharp
+          pop: true
+        - include: interpolation_single_brace
+        - include: string_formatter
+
+    # Triple-quoted strings: """...""" (with optional byte suffix B)
+    - match: '"""'
+      scope: punctuation.definition.string.begin.fsharp
+      push:
+        - meta_scope: string.quoted.triple.fsharp
+        - match: '"""(B)?'
           captures:
-            2: keyword.fsharp
-            3: keyword.fsharp
-            4: keyword.fsharp
-            5: variable.parameter.fsharp
-            6: keyword.symbol.fsharp
-            7: constant.language.unit.fsharp
+            0: punctuation.definition.string.end.fsharp
+            1: storage.type.numeric.fsharp
+          pop: true
+        - include: string_formatter
+
+    # Interpolated verbatim strings: $@"..." or @$"..."
+    - match: '(\$@|@\$)(")'
+      captures:
+        1: punctuation.definition.string.begin.fsharp
+        2: punctuation.definition.string.begin.fsharp
+      push:
+        - meta_scope: string.quoted.double.verbatim.interpolated.fsharp
+        - match: '""'
+          scope: constant.character.escape.fsharp
+        - match: '"'
+          scope: punctuation.definition.string.end.fsharp
+          pop: true
+        - include: interpolation_single_brace
+        - include: string_formatter
+
+    # Verbatim strings: @"..." (with optional byte suffix B)
+    - match: '(@)(")'
+      captures:
+        1: punctuation.definition.string.begin.fsharp
+        2: punctuation.definition.string.begin.fsharp
+      push:
+        - meta_scope: string.quoted.double.verbatim.fsharp
+        - match: '""'
+          scope: constant.character.escape.fsharp
+        - match: '(")(B)?'
+          captures:
+            1: punctuation.definition.string.end.fsharp
+            2: storage.type.numeric.fsharp
+          pop: true
+        - include: string_formatter
+
+    # Multi-dollar interpolated double-quoted strings: $$"..."
+    - match: '(\${2,})(")'
+      captures:
+        1: punctuation.definition.string.begin.fsharp
+        2: punctuation.definition.string.begin.fsharp
+      push:
+        - meta_scope: string.quoted.double.interpolated.fsharp
+        - match: '"'
+          scope: punctuation.definition.string.end.fsharp
+          pop: true
+        - include: string_escapes
+        - include: interpolation_double_brace
+        - include: string_formatter
+
+    # Interpolated double-quoted strings: $"..."
+    - match: '(\$)(")'
+      captures:
+        1: punctuation.definition.string.begin.fsharp
+        2: punctuation.definition.string.begin.fsharp
+      push:
+        - meta_scope: string.quoted.double.interpolated.fsharp
+        - match: '"'
+          scope: punctuation.definition.string.end.fsharp
+          pop: true
+        - include: string_escapes
+        - include: interpolation_single_brace
+        - include: string_formatter
+
+    # Regular double-quoted strings: "..." (with optional byte suffix B)
+    - match: '"'
+      scope: punctuation.definition.string.begin.fsharp
+      push:
+        - meta_scope: string.quoted.double.fsharp
+        - match: '(")(B)?'
+          captures:
+            1: punctuation.definition.string.end.fsharp
+            2: storage.type.numeric.fsharp
+          pop: true
+        - include: string_escapes
+        - include: string_formatter
+
+  string_escapes:
+    # Line continuation backslash at end of line
+    - match: '\\[ \t]*$'
+      scope: punctuation.separator.string.ignore-eol.fsharp
+    # Valid escape sequences (including \" and \\ and \Uxxxxxxxx)
+    - match: '{{escape_seq}}'
+      scope: constant.character.escape.fsharp
+    # Any other backslash escape is illegal
+    - match: '\\.'
+      scope: invalid.illegal.character.string.fsharp
+
+  interpolation_single_brace:
+    # Escaped literal braces {{ and }}
+    - match: '\{\{|\}\}'
+      scope: constant.character.escape.fsharp
+    - match: '\{'
+      scope: punctuation.section.interpolation.begin.fsharp
+      push:
+        - meta_scope: meta.interpolation.fsharp
+        - match: '\}'
+          scope: punctuation.section.interpolation.end.fsharp
+          pop: true
+        - include: interpolation_format_spec
+        - include: main
+
+  interpolation_double_brace:
+    - match: '\{\{'
+      scope: punctuation.section.interpolation.begin.fsharp
+      push:
+        - meta_scope: meta.interpolation.fsharp
+        - match: '\}\}'
+          scope: punctuation.section.interpolation.end.fsharp
+          pop: true
+        - include: interpolation_format_spec
+        - include: main
+
+  interpolation_format_spec:
+    # Format specifier tail inside interpolation, e.g. {x:F2} or {x,10:N0}
+    - match: '(:)[-+0#]*(?:\d+)?(?:\.\d+)?(?:[A-Za-z][^}\s]*)?(?=\})'
+      scope: constant.other.placeholder.fsharp
+      captures:
+        1: punctuation.separator.fsharp
+
+  chars:
+    # Character literal with escape sequence: '\n', '\'', '\\', '\u0041', '\x41', '\065'
+    - match: "(')({{escape_seq}})(')(B)?"
+      scope: string.quoted.single.fsharp
+      captures:
+        1: punctuation.definition.string.begin.fsharp
+        2: constant.character.escape.fsharp
+        3: punctuation.definition.string.end.fsharp
+        4: storage.type.numeric.fsharp
+    # Single regular character literal: 'a' (with optional byte suffix B)
+    - match: "(')([^'\\\\])(')(B)?"
+      scope: string.quoted.single.fsharp
+      captures:
+        1: punctuation.definition.string.begin.fsharp
+        3: punctuation.definition.string.end.fsharp
+        4: storage.type.numeric.fsharp
+
+  double_tick:
+    - match: '(``)([^`\r\n]+)(``)'
+      scope: variable.other.quoted.fsharp
+      captures:
+        1: punctuation.definition.variable.fsharp
+        3: punctuation.definition.variable.fsharp
+
+  modules:
+    # namespace global / namespace Foo.Bar.Baz
+    - match: '\b(namespace)\s+(global)\b'
+      captures:
+        1: keyword.other.namespace.fsharp
+        2: keyword.other.global.fsharp
+    - match: '\b(namespace|module)\b(?:\s+(rec)\b)?(?:\s+(public|internal|private)\b)?'
+      captures:
+        1: keyword.other.fsharp
+        2: storage.modifier.fsharp
+        3: storage.modifier.fsharp
+      push:
+        - match: '(?==|$|//|\(\*)'
+          pop: true
+        - match: '\b(rec)\b'
+          scope: storage.modifier.fsharp
+        - match: '\b(public|internal|private)\b'
+          scope: storage.modifier.fsharp
+        - match: '\.'
+          scope: punctuation.accessor.fsharp
+        - match: '{{any_ident}}'
+          scope: entity.name.namespace.fsharp
+        - match: '\s+'
+        - match: ''
+          pop: true
+    # open [type] Foo.Bar.Baz
+    - match: '\b(open)\b(?:\s+(type)\b)?'
+      captures:
+        1: keyword.control.import.fsharp
+        2: keyword.other.type.fsharp
+      push:
+        - match: '(?=$|;|//|\(\*)'
+          pop: true
+        - match: '\.'
+          scope: punctuation.accessor.fsharp
+        - match: '{{any_ident}}'
+          scope: entity.name.namespace.fsharp
+        - match: '\s+'
+        - match: ''
+          pop: true
+
+  type_definitions:
+    - match: '\b(exception)\b'
+      scope: keyword.other.exception.fsharp
+      push:
+        - match: '(?=\bof\b|=|$|//|\(\*)'
+          pop: true
+        - match: '\b(public|internal|private)\b'
+          scope: storage.modifier.fsharp
+        - match: '{{any_ident}}'
+          scope: entity.name.type.exception.fsharp
+        - include: comments
+    - match: '\b(type)\b'
+      scope: keyword.other.type.fsharp
+      push:
+        - match: '(?==|\(|\bwith\b|\bas\b|$|//|\(\*)'
           pop: true
         - include: comments
         - include: attributes
-        - match: "([[:alpha:]0-9'^._]+|``[[:alpha:]0-9'`^:,._ ]+``)"
-          captures:
-            1: entity.name.type.fsharp
-        - match: (<)
-          captures:
-            1: keyword.fsharp
-          push:
-            - match: ((?<!:)>)
-              captures:
-                1: keyword.fsharp
-              pop: true
-            - match: '((''|\^)``[[:alpha:]0-9`^:,._ ]+``|(''|\^)[[:alpha:]0-9`^:._]+)'
-              captures:
-                1: entity.name.type.fsharp
-            - match: \b(interface|with|abstract|and|when|or|not|struct|equality|comparison|unmanaged|delegate|enum)\b
-              scope: keyword.fsharp
-            - match: (\()
-              captures:
-                1: keyword.symbol.fsharp
-              push:
-                - match: (\))
-                  captures:
-                    1: keyword.symbol.fsharp
-                  pop: true
-                - match: (static member|member|new)
-                  captures:
-                    1: keyword.fsharp
-                - include: common_binding_definition
-            - match: '([\w0-9''`^._]+)'
-              captures:
-                1: entity.name.type.fsharp
-            - include: keywords
-        - match: \s*(private|internal|public)
-          captures:
-            1: keyword.symbol.fsharp
-            2: storage.modifier.fsharp
-        - match: (\()
-          captures:
-            1: keyword.symbol.fsharp
-          push:
-            - match: '\s*(?=(=)|[\n=]|(\(\))|(as))'
-              captures:
-                1: keyword.symbol.fsharp
-              pop: true
-            - include: member_declaration
+        - match: '\b(public|internal|private|abstract|sealed)\b'
+          scope: storage.modifier.fsharp
         - include: keywords
-  string_formatter:
-    - match: (%0?-?(\d+)?((a|t)|(\.\d+)?(f|F|e|E|g|G|M)|(b|c|s|d|i|x|X|o|u)|(s|b|O)|(\+?A)))
-      scope: entity.name.type.format.specifier.fsharp
+        - include: type_parameters
+        - match: '{{any_ident}}'
+          scope: entity.name.type.fsharp
+        - include: bracket_punctuation
+        - include: operators
+        - include: punctuation
+
+  bindings:
+    # let! / use! / and! (computation expression bindings)
+    - match: '\b(let!|use!|and!)(?![''[:alnum:]_])(?:\s+(?:(\()|({{any_ident}})))?'
       captures:
-        1: keyword.format.specifier.fsharp
-  strings:
-    - match: '(?=[^\\])(@")'
+        1: keyword.control.fsharp
+        2: punctuation.section.parens.begin.fsharp
+        3: entity.name.function.fsharp
+    # let / use [inline] [rec] [mutable] [private|internal|public] name
+    - match: '\b(let|use)(?![''[:alnum:]_])(?:\s+(inline)\b)?(?:\s+(rec)\b)?(?:\s+(mutable)\b)?(?:\s+(private|internal|public)\b)?(?:\s+(?:(\()|({{any_ident}})))?'
       captures:
-        1: punctuation.definition.string.begin.fsharp
+        1: keyword.other.let.fsharp
+        2: storage.modifier.fsharp
+        3: storage.modifier.fsharp
+        4: storage.modifier.fsharp
+        5: storage.modifier.fsharp
+        6: punctuation.section.parens.begin.fsharp
+        7: entity.name.function.fsharp
+    # static member / override / default / member [val] [inline] [private|internal|public]
+    - match: '\b(static)\s+(member)\b(?:\s+(val|inline)\b)?'
+      captures:
+        1: storage.modifier.fsharp
+        2: keyword.other.member.fsharp
+        3: storage.modifier.fsharp
+    - match: '\b(abstract)\s+(member)\b'
+      captures:
+        1: storage.modifier.fsharp
+        2: keyword.other.member.fsharp
+    - match: '\b(member)\s+(val)\b'
+      captures:
+        1: keyword.other.member.fsharp
+        2: storage.modifier.fsharp
+
+  type_positions:
+    # Type test / upcast / downcast: :? MyType, :> MyType, :?> MyType
+    - match: '(:\?>|:>|:\?)'
+      scope: keyword.operator.fsharp
+      push: type_expression
+    # Keywords followed by a type that may take constructor args in (...): inherit, interface, new
+    - match: '\b(inherit|interface|new)\b(?!'')'
+      scope: keyword.other.fsharp
+      push: type_expression_no_parens
+    # DU / exception `of` followed by a type (may contain parenthesized tuples like `of (int * string)`)
+    - match: '\b(of)\b(?!'')'
+      scope: keyword.other.fsharp
+      push: type_expression
+    # Generic type arguments on any call: JsonSerializer.Deserialize<Quote>, foo<int * string>, typeof<MyType>
+    # Require an identifier char immediately before '<', reject operators (<=, <-, <<, <|), and require a closing '>' ahead.
+    - match: '(?<=[[:alnum:]_''`])(<)(?![<=|-])(?=[^;&|=]*>)'
+      scope: keyword.operator.fsharp
+      push: type_generic_args
+    # Type annotation colon (not ::, :=, :>, :?, :?>)
+    - match: ':(?![:=>?])'
+      scope: punctuation.separator.type.fsharp
+      push: type_expression
+
+  # Type expression that allows parenthesized tuple/function types like `(DateTimeOffset * Cash) option`
+  type_expression:
+    - match: '\('
+      scope: punctuation.section.parens.begin.fsharp
       push:
-        - meta_scope: string.quoted.literal.fsharp
-        - match: (")(?!")
-          captures:
-            1: punctuation.definition.string.end.fsharp
+        - match: '\)'
+          scope: punctuation.section.parens.end.fsharp
           pop: true
-        - match: '"(")'
-          scope: constant.character.string.escape.fsharp
-    - match: '(?=[^\\])(""")'
-      captures:
-        1: punctuation.definition.string.begin.fsharp
-      push:
-        - meta_scope: string.quoted.triple.fsharp
-        - match: (""")
-          captures:
-            1: punctuation.definition.string.end.fsharp
-          pop: true
-        - include: string_formatter
-    - match: '(?=[^\\])(")'
-      captures:
-        1: punctuation.definition.string.begin.fsharp
-      push:
-        - meta_scope: string.quoted.double.fsharp
-        - match: (")
-          captures:
-            1: punctuation.definition.string.end.fsharp
-          pop: true
-        - match: '\\$[ \t]*'
-          scope: punctuation.separator.string.ignore-eol.fsharp
-        - match: '\\([\\''''ntbr]|x[a-fA-F0-9]{2}|u[a-fA-F0-9]{4}|u[a-fA-F0-9]{8})'
-          scope: constant.character.string.escape.fsharp
-        - match: '\\(?![\\''''ntbr]|x[a-fA-F0-9]{2}|u[a-fA-F0-9]{4}|u[a-fA-F0-9]{8}).'
-          scope: invalid.illeagal.character.string.fsharp
-        - include: string_formatter
-  strp_inlined:
-    - match: (\()
-      captures:
-        1: keyword.symbol.fsharp
-      push:
-        - match: (\))
-          captures:
-            1: keyword.symbol.fsharp
-          pop: true
-        - include: strp_inlined_body
-  strp_inlined_body:
+        - include: type_paren_inner
+    - include: type_expression_common
+
+  # Type expression that stops before '(' (for `new Foo(arg)` and `inherit Base(arg)`)
+  type_expression_no_parens:
+    - match: '(?=\()'
+      pop: true
+    - include: type_expression_common
+
+  type_expression_common:
     - include: comments
-    - include: anonymous_functions
-    - match: '(\^[[:alpha:]0-9''._]+)'
-      captures:
-        1: entity.name.type.fsharp
-    - match: \b(and|when|or)\b
-      scope: keyword.fsharp
-    - match: (\()
-      captures:
-        1: keyword.symbol.fsharp
+    - match: '\s+'
+    # Stop before anything that ends a type expression
+    - match: '(?=[=,;)}\]|]|//|\(\*|$)'
+      pop: true
+    - match: '(?=\b(?:with|when|as|then|else|elif|do|in|to|downto|and|or|let|use|val|type|module|namespace|open|member|override|default|static|abstract|public|private|internal|mutable|rec|inline|if|match|for|while|try|finally|yield|return|fun|function|begin|end)\b)'
+      pop: true
+    # Function arrow and tuple star continue the type expression
+    - match: '(->|\*)'
+      scope: keyword.operator.fsharp
+    # Generic arguments <T1, T2>
+    - match: '<'
+      scope: keyword.operator.fsharp
+      push: type_generic_args
+    # Array brackets [] or [,]
+    - match: '\[,*\]'
+      scope: punctuation.section.brackets.fsharp
+    # Dot accessor for qualified type names like System.Text.StringBuilder
+    - match: '\.'
+      scope: punctuation.accessor.fsharp
+    # Generic/SRTP type parameters: 'a, ^T
+    - include: type_parameters
+    # Wildcard _ in generic types like FSharpFunc<_,_,_>
+    - match: '(?<!\w)_(?!\w)'
+      scope: variable.language.wildcard.fsharp
+    # Type name (including type aliases like int, string, decimal, list, option)
+    - match: '{{any_ident}}'
+      scope: entity.name.type.fsharp
+    - match: ''
+      pop: true
+
+  type_paren_inner:
+    - include: comments
+    - match: '\s+'
+    - match: '\('
+      scope: punctuation.section.parens.begin.fsharp
       push:
-        - match: (\))
-          captures:
-            1: keyword.symbol.fsharp
+        - match: '\)'
+          scope: punctuation.section.parens.end.fsharp
           pop: true
-        - include: strp_inlined_body
-    - match: '(static member|member)\s*([[:alpha:]0-9''`<>^._]+|``[[:alpha:]0-9'' <>^._]+``)\s*(:)'
-      captures:
-        1: keyword.fsharp
-        2: variable.fsharp
-        3: keyword.symbol.fsharp
-    - include: compiler_directives
-    - include: constants
-    - include: strings
-    - include: chars
-    - include: double_tick
+        - include: type_paren_inner
+    - match: '(\*|->)'
+      scope: keyword.operator.fsharp
+    - match: ','
+      scope: punctuation.separator.fsharp
+    - match: '\.'
+      scope: punctuation.accessor.fsharp
+    - match: '\[,*\]'
+      scope: punctuation.section.brackets.fsharp
+    - match: '<'
+      scope: keyword.operator.fsharp
+      push: type_generic_args
     - include: keywords
-    - include: text
-    - include: definition
-    - include: attributes
-    - include: keywords
-    - include: cexprs
-    - include: text
-  text:
-    - match: \\
-      scope: text.fsharp
-  tuple_signature:
-    - match: "(([?[:alpha:]0-9'`^._ ]+))+"
-      captures:
-        1: entity.name.type.fsharp
-    - match: (\()
-      captures:
-        1: keyword.symbol.fsharp
+    - include: type_parameters
+    - match: '(?<!\w)_(?!\w)'
+      scope: variable.language.wildcard.fsharp
+    - match: '{{any_ident}}'
+      scope: entity.name.type.fsharp
+    - match: ''
+      pop: true
+
+  type_generic_args:
+    - include: comments
+    - match: '\s+'
+    - match: '>'
+      scope: keyword.operator.fsharp
+      pop: true
+    - match: ','
+      scope: punctuation.separator.fsharp
+    - match: '(\*|->)'
+      scope: keyword.operator.fsharp
+    - match: '\.'
+      scope: punctuation.accessor.fsharp
+    - match: '\[,*\]'
+      scope: punctuation.section.brackets.fsharp
+    - match: '<'
+      scope: keyword.operator.fsharp
+      push: type_generic_args
+    - match: '\('
+      scope: punctuation.section.parens.begin.fsharp
       push:
-        - match: (\))
-          captures:
-            1: keyword.symbol.fsharp
+        - match: '\)'
+          scope: punctuation.section.parens.end.fsharp
           pop: true
-        - match: "(([?[:alpha:]0-9'`^._ ]+))+"
-          captures:
-            1: entity.name.type.fsharp
-        - include: tuple_signature
+        - include: type_generic_args_inner
     - include: keywords
-  variables:
-    - match: \(\)
+    - include: type_parameters
+    - match: '(?<!\w)_(?!\w)'
+      scope: variable.language.wildcard.fsharp
+    - match: '{{any_ident}}'
+      scope: entity.name.type.fsharp
+    - match: ''
+      pop: true
+
+  type_generic_args_inner:
+    - include: comments
+    - match: '\s+'
+    - match: '(\*|->)'
+      scope: keyword.operator.fsharp
+    - match: ','
+      scope: punctuation.separator.fsharp
+    - match: '\.'
+      scope: punctuation.accessor.fsharp
+    - match: '\[,*\]'
+      scope: punctuation.section.brackets.fsharp
+    - match: '<'
+      scope: keyword.operator.fsharp
+      push: type_generic_args
+    - include: keywords
+    - include: type_parameters
+    - match: '(?<!\w)_(?!\w)'
+      scope: variable.language.wildcard.fsharp
+    - match: '{{any_ident}}'
+      scope: entity.name.type.fsharp
+    - match: ''
+      pop: true
+
+  constants:
+    # Unit literal ()
+    - match: '\(\)'
       scope: constant.language.unit.fsharp
-    - match: '(\?{0,1})(``[[:alpha:]0-9''`^:,._ ]+``|(?!private\b)\b[\w[:alpha:]0-9''`<>^._ ]+)'
+    # Booleans and null
+    - match: '\b(true|false)\b'
+      scope: constant.language.boolean.fsharp
+    - match: '\b(null)\b'
+      scope: constant.language.null.fsharp
+    # Hexadecimal integers: 0xFF, 0x1A_2B, 0xFFuy
+    - match: '\b0[xX][0-9a-fA-F][0-9a-fA-F_]*{{int_suffix}}?\b'
+      scope: constant.numeric.integer.hexadecimal.fsharp
+    # Octal integers: 0o755
+    - match: '\b0[oO][0-7][0-7_]*{{int_suffix}}?\b'
+      scope: constant.numeric.integer.octal.fsharp
+    # Binary integers: 0b1010_0101
+    - match: '\b0[bB][01][01_]*{{int_suffix}}?\b'
+      scope: constant.numeric.integer.binary.fsharp
+    # Floating-point numbers (do not match 0..10 range operator as 0. float!)
+    - match: '\b[0-9][0-9_]*\.(?!\.)[0-9_]*(?:[eE][+-]?[0-9][0-9_]*)?{{float_suffix}}?\b'
+      scope: constant.numeric.float.fsharp
+    - match: '\b[0-9][0-9_]*[eE][+-]?[0-9][0-9_]*{{float_suffix}}?\b'
+      scope: constant.numeric.float.fsharp
+    - match: '\b[0-9][0-9_]*{{float_suffix}}\b'
+      scope: constant.numeric.float.fsharp
+    # Decimal integers with optional suffixes (e.g., 40_000, 42L, 0uy)
+    - match: '\b[0-9][0-9_]*{{int_suffix}}?\b'
+      scope: constant.numeric.integer.decimal.fsharp
+
+  keywords:
+    # Control flow keywords (with bang variants first!)
+    - match: '\b(match!|do!|yield!|return!)(?![''[:alnum:]_])'
+      scope: keyword.control.fsharp
+    - match: '\b(if|then|elif|else|match|with|when|for|in|to|downto|while|do|done|try|finally|yield|return|begin|end|select|assert|lazy)(?![''[:alnum:]_])'
+      scope: keyword.control.fsharp
+    # Storage & access modifiers
+    - match: '\b(public|private|internal|static|inline|mutable|rec|abstract|override|default|virtual|extern|fixed|global|const|volatile)(?![''[:alnum:]_])'
+      scope: storage.modifier.fsharp
+    # Other language keywords (including declaration & OOP keywords)
+    - match: '\b(let!|use!|and!)(?![''[:alnum:]_])'
+      scope: keyword.control.fsharp
+    - match: '\b(let|use|val|type|module|namespace|open|exception|member|class|struct|interface|inherit|enum|delegate|sig|fun|function|new|of|as|and|or|not|upcast|downcast|base|void|event|constraint)(?![''[:alnum:]_])'
+      scope: keyword.other.fsharp
+    # Word operators
+    - match: '\b(mod|land|lor|lxor|lsl|lsr|asr)(?![''[:alnum:]_])'
+      scope: keyword.operator.word.fsharp
+
+  type_parameters:
+    # Generic ('a, 'T) and statically resolved (^T, ^a) type parameters
+    - match: "(['^])({{ident}})"
+      scope: variable.parameter.type.fsharp
       captures:
-        1: keyword.symbol.fsharp
-        2: variable.parameter.fsharp
+        1: punctuation.definition.typeparameter.fsharp
+
+  cexpr_builders:
+    # Common computation expression builders (when immediately followed by {)
+    - match: '(?<!\.)\b(async|task|seq|query)\b(?=\s*\{)'
+      scope: keyword.other.fsharp
+
+  support_functions:
+    # Core F# intrinsic/formatting functions (not preceded by a dot)
+    - match: '(?<!\.)\b(typeof|typedefof|nameof|sizeof|isNull|ignore|raise|failwith|failwithf|invalidArg|invalidOp|nullArg|printf|printfn|eprintf|eprintfn|sprintf|bprintf|fprintf|fprintfn|kprintf|kprintfn|ksprintf|box|unbox|exit)\b(?!'')'
+      scope: support.function.fsharp
+
+  bracket_punctuation:
+    - match: '\[\||\|\]|\{\||\|\}'
+      scope: punctuation.section.brackets.fsharp
+
+  operators:
+    # Multi-character operators (longest first)
+    - match: '(\|\|\|>|\|\|>|<\|{2,3}|<<<|>>>|&&&|\|\|\||\^\^\^|~~~|:\?>|<>|<=|>=|&&|\|\||->|<-|:=|:>|:\?|::|\|>|<\||>>|<<|\.\.\.|\.\.)'
+      scope: keyword.operator.fsharp
+    - match: '([+\-*/%^=<>!@&?~|])'
+      scope: keyword.operator.fsharp
+    - match: '(?<!\w)_(?!\w)'
+      scope: variable.language.wildcard.fsharp
+
+  punctuation:
+    - match: '\[\||\|\]|\{\||\|\}'
+      scope: punctuation.section.brackets.fsharp
+    - match: '[\[\]]'
+      scope: punctuation.section.brackets.fsharp
+    - match: '[{}]'
+      scope: punctuation.section.braces.fsharp
+    - match: '[()]'
+      scope: punctuation.section.parens.fsharp
+    - match: ':'
+      scope: punctuation.separator.type.fsharp
+    - match: '[;,]'
+      scope: punctuation.separator.fsharp
+    - match: '\.'
+      scope: punctuation.accessor.fsharp
+
+  capitalized_identifiers:
+    # Experimental: capitalized identifiers (typically union cases, modules, or types).
+    # Skip after '.' so instance properties/methods like `str.Length` stay plain.
+    - match: '(?<!\.)\b[A-Z][A-Za-z0-9_'']*\b'
+      scope: support.function.fsharp
